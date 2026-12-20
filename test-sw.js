@@ -52,7 +52,7 @@ async function test(name, body) { await body(); count += 1; console.log('ok  ' +
 (async () => {
   await test('install saves the app files', async () => {
     await run('install');
-    const saved = [...store.get('watermark-tool-v1').keys()].map(url => url.replace('https://tool.example/', ''));
+    const saved = [...store.get('watermark-tool-v2').keys()].map(url => url.replace('https://tool.example/', ''));
     for (const file of ['', 'index.html', 'watermark-core.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png']) assert.ok(saved.includes(file), 'missing ' + file);
   });
 
@@ -100,13 +100,13 @@ async function test(name, body) { await body(); count += 1; console.log('ok  ' +
   await test('a missing file is not saved', async () => {
     const response = await get('https://tool.example/missing.js');
     assert.equal(response.status, 404);
-    assert.equal(store.get('watermark-tool-v1').has('https://tool.example/missing.js'), false);
+    assert.equal(store.get('watermark-tool-v2').has('https://tool.example/missing.js'), false);
   });
 
   await test('an old cache is removed on activate', async () => {
-    store.set('watermark-tool-v0', new Map());
+    store.set('watermark-tool-v1', new Map());
     await run('activate');
-    assert.deepEqual([...store.keys()], ['watermark-tool-v1']);
+    assert.deepEqual([...store.keys()], ['watermark-tool-v2']);
   });
 
   console.log('\n' + count + ' tests passed');

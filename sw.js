@@ -1,7 +1,7 @@
 /* Keeps the tool's own files so it opens with no signal once it has been loaded once. Network first, so a new
    version arrives as soon as there is a signal; the saved copy is only the fallback. Fonts are kept the first time
    they load. Video files never pass through here: they are blob links inside the page. */
-const CACHE = 'watermark-tool-v1';
+const CACHE = 'watermark-tool-v2';
 const SHELL = ['./', 'index.html', 'watermark-core.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -29,7 +29,8 @@ self.addEventListener('fetch', event => {
       catch (error) { return new Response('', {status: 504}); }
     }
     try {
-      const fresh = await fetch(request);
+      // no-cache: ask the server whether the file changed, so a new version is never held back by the browser's own timer
+      const fresh = await fetch(request, {cache: 'no-cache'});
       if (fresh.ok) cache.put(request, fresh.clone());
       return fresh;
     } catch (error) {
