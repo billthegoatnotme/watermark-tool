@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Watermark tool</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0f1218">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Watermark">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* One dark world: a night-grade edit bay. Layout idea: a single phone-width column, the preview first, the settings below it, the action pinned at the bottom. */
+  :root {
+    --bg: #0f1218;
+    --panel: #181d26;
+    --line: #2a3140;
+    --ink: #eef1f6;
+    --muted: #9aa5b8;
+    --accent: #ff6f9c;
+    --accent-ink: #1a0610;
+    --good: #5fd4a0;
+    --bad: #ff8a80;
+    --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "Source Sans 3", -apple-system, "Segoe UI", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.4 var(--body); -webkit-text-size-adjust: 100%; }
+  body { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  main { max-width: 520px; margin: 0 auto; display: grid; gap: 18px; }
+  h1 { margin: 0; font: 700 34px/1 var(--display); letter-spacing: .01em; text-wrap: balance; }
+  h2 { margin: 0 0 10px; font: 600 15px/1 var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  p { margin: 0; }
+  .lede { color: var(--muted); margin-top: 6px; }
+  section, details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  summary { cursor: pointer; font: 600 15px/1 var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 2px 0; }
+  details[open] summary { margin-bottom: 12px; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button { font: 600 17px/1 var(--body); color: var(--ink); background: #232a37; border: 1px solid var(--line); border-radius: 10px; padding: 13px 16px; min-height: 48px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); width: 100%; font-size: 19px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row > * { min-width: 0; }
+  .file-name { overflow-wrap: anywhere; }
+  .meta { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+  #pick { display: none; }
+  .stage { position: relative; background: #000; border-radius: 10px; overflow: hidden; display: grid; place-items: center; min-height: 160px; }
+  .stage canvas { display: block; width: 100%; height: auto; max-height: 62vh; object-fit: contain; }
+  .stage .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; }
+  .scrub { display: grid; gap: 4px; margin-top: 12px; }
+  .scrub label, .field > label, .field > .label { font-size: 15px; color: var(--muted); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 32px; }
+  input[type="text"] { width: 100%; font: 400 17px/1 var(--body); color: var(--ink); background: #0f131a; border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-height: 46px; }
+  .field { display: grid; gap: 6px; }
+  .fields { display: grid; gap: 14px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #0f131a; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label { display: grid; place-items: center; text-align: center; padding: 10px 6px; min-height: 48px; font-size: 16px; line-height: 1.15; cursor: pointer; border-left: 1px solid var(--line); color: var(--muted); }
+  .seg label:first-of-type { border-left: 0; }
+  .seg input:checked + label { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .seg input:focus-visible + label { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .value { float: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .note { font-size: 15px; color: var(--muted); }
+  .warn { color: var(--bad); }
+  .ok { color: var(--good); }
+  .bar { height: 10px; background: #0f131a; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+  .bar > div { height: 100%; width: 0; background: var(--accent); }
+  #dock { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: linear-gradient(to top, var(--bg) 78%, transparent); }
+  #dock > div { max-width: 520px; margin: 0 auto; display: grid; gap: 8px; }
+  #result video { width: 100%; max-height: 62vh; background: #000; border-radius: 10px; display: block; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: no-preference) { .bar > div { transition: width .25s linear; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Watermark tool</h1>
+    <p class="lede">Puts the @jasonandlucia247 mark on a video, on your phone. The video never leaves it.</p>
+  </header>
+
+  <section id="video-section">
+    <h2>Video</h2>
+    <div class="row">
+      <button type="button" id="choose">Choose video</button>
+      <input type="file" id="pick" accept="video/*">
+      <div class="meta" id="file-info">Nothing chosen yet.</div>
+    </div>
+    <p class="note warn" id="support" hidden></p>
+  </section>
+
+  <section id="preview-section">
+    <h2>Preview</h2>
+    <div class="stage">
+      <canvas id="view" width="1080" height="1920" aria-label="Preview of the marked video"></canvas>
+      <div class="empty" id="empty">Choose a video and the marked picture shows here.</div>
+    </div>
+    <div class="scrub">
+      <label for="scrub">Look at <span class="value" id="scrub-time">0:00</span></label>
+      <input type="range" id="scrub" min="0" max="1000" value="0" disabled>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button type="button" id="shuffle" disabled>Move the marks</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Shape</h2>
+    <div class="fields">
+      <div class="field">
+        <span class="label" id="shape-label">Make the video</span>
+        <div class="seg" role="radiogroup" aria-labelledby="shape-label">
+          <input type="radio" name="shape" id="shape-same" value="same" checked><label for="shape-same">Same as video</label>
+          <input type="radio" name="shape" id="shape-vertical" value="vertical"><label for="shape-vertical">Vertical<br>1080 × 1920</label>
+          <input type="radio" name="shape" id="shape-landscape" value="landscape"><label for="shape-landscape">Landscape<br>1920 × 1080</label>
+        </div>
+      </div>
+      <div class="field" id="fit-field" hidden>
+        <span class="label" id="fit-label">The picture does not fill that shape. Fill it by</span>
+        <div class="seg" role="radiogroup" aria-labelledby="fit-label">
+          <input type="radio" name="fit" id="fit-blur" value="blur" checked><label for="fit-blur">Blurred<br>edges</label>
+          <input type="radio" name="fit" id="fit-fill" value="fill"><label for="fit-fill">Cropping<br>to fill</label>
+          <input type="radio" name="fit" id="fit-bars" value="bars"><label for="fit-bars">Black<br>bars</label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <details open>
+    <summary>Marks</summary>
+    <div class="fields">
+      <div class="field"><label for="line1">Name</label><input type="text" id="line1" value="@jasonandlucia247" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="field"><label for="line2">Under it</label><input type="text" id="line2" value="@jaylu247" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="field">
+        <span class="label" id="float-label">Marks float over</span>
+        <div class="seg" role="radiogroup" aria-labelledby="float-label">
+          <input type="radio" name="float" id="float-picture" value="picture" checked><label for="float-picture">The picture<br>only</label>
+          <input type="radio" name="float" id="float-frame" value="frame"><label for="float-frame">The whole<br>frame</label>
+        </div>
+        <p class="note" id="region-note">Choose a video to see where the marks may go.</p>
+      </div>
+      <div class="field">
+        <span class="label" id="copies-label">Copies on screen</span>
+        <div class="seg" role="radiogroup" aria-labelledby="copies-label">
+          <input type="radio" name="copies" id="copies-1" value="1"><label for="copies-1">1</label>
+          <input type="radio" name="copies" id="copies-2" value="2"><label for="copies-2">2</label>
+          <input type="radio" name="copies" id="copies-3" value="3"><label for="copies-3">3</label>
+          <input type="radio" name="copies" id="copies-4" value="4" checked><label for="copies-4">4</label>
+        </div>
+      </div>
+      <div class="field"><label for="opacity">How solid <span class="value" id="opacity-value">37%</span></label><input type="range" id="opacity" min="10" max="80" step="1" value="37"></div>
+      <div class="field"><label for="size">How big <span class="value" id="size-value">100%</span></label><input type="range" id="size" min="60" max="200" step="5" value="100"></div>
+      <div class="field">
+        <span class="label" id="fps-label">Frames a second</span>
+        <div class="seg" role="radiogroup" aria-labelledby="fps-label">
+          <input type="radio" name="fps" id="fps-30" value="30" checked><label for="fps-30">30<br>lighter</label>
+          <input type="radio" name="fps" id="fps-60" value="60"><label for="fps-60">60<br>smoother</label>
+        </div>
+      </div>
+      <p class="note">Each mark jumps to a new place every few seconds, so it cannot be cropped out.</p>
+    </div>
+  </details>
+
+  <section id="result" hidden>
+    <h2>Done</h2>
+    <video id="result-video" controls playsinline></video>
+    <p class="meta" id="result-info" style="margin-top:10px"></p>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="primary" id="save">Save video</button>
+    </div>
+    <p class="note" id="save-note" style="margin-top:10px">In the sheet that opens, choose Save Video to put it in Photos.</p>
+  </section>
+</main>
+
+<div id="dock">
+  <div id="dock-ready">
+    <button type="button" class="primary" id="make" disabled>Make the marked video</button>
+    <p class="note" id="make-note">It records in real time: a one minute video takes one minute. Keep this screen on.</p>
+  </div>
+  <div id="dock-busy" hidden>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><div id="bar-fill"></div></div>
+    <p class="meta" id="progress-text">Starting…</p>
+    <div class="row">
+      <button type="button" id="continue" hidden>Continue</button>
+      <button type="button" id="stop">Stop and discard</button>
+    </div>
+  </div>
+</div>
+
+<script src="watermark-core.js"></script>
+<script>
+'use strict';
+const core = window.WatermarkCore;
+const $ = id => document.getElementById(id);
+const ui = {
+  choose: $('choose'), pick: $('pick'), info: $('file-info'), support: $('support'),
+  canvas: $('view'), empty: $('empty'), scrub: $('scrub'), scrubTime: $('scrub-time'), shuffle: $('shuffle'),
+  fitField: $('fit-field'), line1: $('line1'), line2: $('line2'), regionNote: $('region-note'),
+  opacity: $('opacity'), opacityValue: $('opacity-value'), size: $('size'), sizeValue: $('size-value'),
+  make: $('make'), makeNote: $('make-note'), dockReady: $('dock-ready'), dockBusy: $('dock-busy'),
+  bar: $('bar'), barFill: $('bar-fill'), progressText: $('progress-text'), cont: $('continue'), stop: $('stop'),
+  result: $('result'), resultVideo: $('result-video'), resultInfo: $('result-info'), save: $('save'), saveNote: $('save-note'),
+};
+const ctx = ui.canvas.getContext('2d');
+const SETTINGS_KEY = 'jlwm.settings.v1';
+
+const state = {
+  file: null, url: '', video: null, width: 0, height: 0, duration: 0, content: null, openToken: 0,
+  seed: Math.floor(Math.random() * 2 ** 31), schedule: null,
+  recording: null, blob: null, blobType: '', blobUrl: '',
+};
+
+/* ---------- settings ---------- */
+function radio(name) { return document.querySelector('input[name="' + name + '"]:checked')?.value; }
+function setRadio(name, value) {
+  const element = document.querySelector('input[name="' + name + '"][value="' + value + '"]');
+  if (element) element.checked = true;
+}
+function settings() {
+  return {
+    line1: ui.line1.value, line2: ui.line2.value, copies: Number(radio('copies')) || 4,
+    opacity: Number(ui.opacity.value), size: Number(ui.size.value), fps: Number(radio('fps')) || 30,
+    shape: radio('shape') || 'same', fit: radio('fit') || 'blur', float: radio('float') || 'picture',
+  };
+}
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings())); } catch (error) { /* private mode */ }
+}
+function loadSettings() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch (error) { /* none */ }
+  const s = Object.assign({}, core.DEFAULTS, saved || {});
+  ui.line1.value = s.line1; ui.line2.value = s.line2;
+  ui.opacity.value = s.opacity; ui.size.value = s.size;
+  setRadio('copies', s.copies); setRadio('fps', s.fps); setRadio('shape', s.shape); setRadio('fit', s.fit); setRadio('float', s.float);
+}
+
+/* ---------- drawing ---------- */
+const blurCanvas = document.createElement('canvas');
+const blurContext = blurCanvas.getContext('2d');
+const widthCache = new Map();
+const FONT = '"Source Sans 3", -apple-system, "Segoe UI", system-ui, sans-serif';
+
+function textWidth(text, font) {
+  const key = font + '|' + text;
+  if (!widthCache.has(key)) {
+    ctx.font = font;
+    widthCache.set(key, ctx.measureText(text).width);
+    if (widthCache.size > 200) widthCache.clear();
+  }
+  return widthCache.get(key);
+}
+
+function currentPlan() {
+  const s = settings();
+  const out = core.outputSize(s.shape, state.width, state.height);
+  const fit = core.needsFit(s.shape, state.width, state.height) ? s.fit : 'fill';
+  const picture = core.layoutPicture(fit, state.width, state.height, out.width, out.height);
+  return {s, out, picture, region: core.markRegion(s.float, state.content, picture, out.width, out.height)};
+}
+
+function drawPicture(video, plan) {
+  const {out, picture} = plan;
+  if (picture.backdrop) {
+    // A tiny copy of the frame, stretched back up, is a cheap blur that works in every browser.
+    const w = 48, h = Math.max(2, Math.round(48 * out.height / out.width));
+    if (blurCanvas.width !== w || blurCanvas.height !== h) { blurCanvas.width = w; blurCanvas.height = h; }
+    blurContext.drawImage(video, 0, 0, w, h);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(blurCanvas, 0, 0, w, h, 0, 0, out.width, out.height);
+    ctx.fillStyle = 'rgb(0 0 0 / .38)';
+    ctx.fillRect(0, 0, out.width, out.height);
+  } else {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, out.width, out.height);
+  }
+  ctx.drawImage(video, picture.x, picture.y, picture.width, picture.height);
+}
+
+function drawMarks(plan, t) {
+  const {s, region} = plan;
+  const line1 = s.line1.trim(), line2 = s.line2.trim();
+  if (!line1 && !line2) return;
+  // Size the writing for the whole frame, then shrink it if the picture it must stay on is narrower than the text.
+  const base = core.fontSizes(plan.out.width, plan.out.height, s.size);
+  const baseWidest = Math.max(line1 ? textWidth(line1, '400 ' + base.name + 'px ' + FONT) : 0, line2 ? textWidth(line2, '400 ' + base.second + 'px ' + FONT) : 0);
+  const k = core.fitScale(baseWidest, region.width);
+  const sizes = {name: Math.round(base.name * k * 10) / 10, second: Math.round(base.second * k * 10) / 10, gap: Math.round(base.gap * k * 10) / 10};
+  const nameFont = '400 ' + sizes.name + 'px ' + FONT;
+  const secondFont = '400 ' + sizes.second + 'px ' + FONT;
+  const widest = Math.max(line1 ? textWidth(line1, nameFont) : 0, line2 ? textWidth(line2, secondFont) : 0);
+  const height = (line1 ? sizes.name : 0) + (line1 && line2 ? sizes.gap : 0) + (line2 ? sizes.second : 0);
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgb(0 0 0 / .65)'; ctx.shadowOffsetY = Math.max(1, sizes.name * .04); ctx.shadowBlur = Math.max(2, sizes.name * .09);
+  for (const copy of state.schedule) {
+    const at = core.markAt(copy, t);
+    const centre = core.markCentre(at.x, at.y, region, widest, height);
+    ctx.fillStyle = 'rgb(255 255 255 / ' + (s.opacity / 100 * at.fade).toFixed(3) + ')';
+    let y = centre.y - height / 2;
+    if (line1) { ctx.font = nameFont; ctx.fillText(line1, centre.x, y + sizes.name / 2); y += sizes.name + sizes.gap; }
+    if (line2) { ctx.font = secondFont; ctx.letterSpacing = (sizes.second * .05) + 'px'; ctx.fillText(line2, centre.x, y + sizes.second / 2); ctx.letterSpacing = '0px'; }
+  }
+  ctx.restore();
+}
+
+// The dashed outline of where the marks may go. Drawn in the preview only, never into the recording.
+function drawGuide(plan) {
+  const {region, out} = plan;
+  if (!region.restricted) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgb(255 111 156 / .95)';
+  ctx.lineWidth = Math.max(3, out.width / 300);
+  ctx.setLineDash([out.width / 60, out.width / 90]);
+  const inset = ctx.lineWidth / 2;
+  ctx.strokeRect(region.x + inset, region.y + inset, region.width - ctx.lineWidth, region.height - ctx.lineWidth);
+  ctx.restore();
+}
+
+function drawFrame(video, t, plan, guide) {
+  plan = plan || currentPlan();
+  if (ui.canvas.width !== plan.out.width || ui.canvas.height !== plan.out.height) {
+    ui.canvas.width = plan.out.width; ui.canvas.height = plan.out.height;
+  }
+  drawPicture(video, plan);
+  drawMarks(plan, t);
+  if (guide) drawGuide(plan);
+}
+
+function rebuildSchedule() {
+  state.schedule = core.buildSchedule(state.duration || 60, settings().copies, state.seed);
+}
+
+function showPreview() {
+  if (!state.video || state.recording) return;
+  if (!state.schedule) rebuildSchedule();
+  drawFrame(state.video, state.video.currentTime || 0, null, true);
+}
+
+/* ---------- choosing a video ---------- */
+ui.choose.addEventListener('click', () => ui.pick.click());
+ui.pick.addEventListener('change', () => {
+  const file = ui.pick.files && ui.pick.files[0];
+  if (file) openFile(file);
+});
+
+function clearResult() {
+  ui.result.hidden = true;
+  if (state.blobUrl) URL.revokeObjectURL(state.blobUrl);
+  state.blob = null; state.blobUrl = ''; ui.resultVideo.removeAttribute('src'); ui.resultVideo.load();
+}
+
+function openFile(file) {
+  clearResult();
+  if (state.url) URL.revokeObjectURL(state.url);
+  if (state.video) state.video.remove();
+  state.file = file; state.url = URL.createObjectURL(file); state.video = null; state.content = null;
+  const token = state.openToken += 1;
+  ui.info.textContent = 'Opening ' + file.name + '…';
+  ui.info.classList.remove('warn');
+  const video = document.createElement('video');
+  video.muted = true; video.playsInline = true; video.preload = 'auto';
+  video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
+  video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+  video.addEventListener('error', () => {
+    ui.info.textContent = 'This browser cannot open that video. Try one saved as MP4 or MOV.';
+    ui.info.classList.add('warn');
+    ui.make.disabled = true;
+  }, {once: true});
+  video.addEventListener('loadeddata', () => {
+    state.video = video; state.width = video.videoWidth; state.height = video.videoHeight; state.duration = video.duration;
+    ui.info.innerHTML = '';
+    const name = document.createElement('span'); name.className = 'file-name'; name.textContent = file.name;
+    ui.info.append(name, document.createElement('br'),
+      document.createTextNode(state.width + ' × ' + state.height + ', ' + core.formatClock(state.duration) + ', ' + (file.size / 1e6).toFixed(1) + ' MB'));
+    ui.empty.hidden = true; ui.shuffle.disabled = false;
+    ui.scrub.value = 0; ui.scrubTime.textContent = '0:00';
+    rebuildSchedule(); updateFitField();
+    findBorders(video, token);
+  }, {once: true});
+  document.body.appendChild(video);
+  video.src = state.url + '#t=0.1';   // the fragment makes Safari load a first frame
+  video.load();
+}
+
+/* Looks at ten frames spread through the video for black borders already in it, so the marks stay on the picture. */
+async function findBorders(video, token) {
+  ui.make.disabled = true; ui.scrub.disabled = true;
+  ui.regionNote.textContent = 'Looking for black borders…';
+  let content = null;
+  try {
+    const w = 128, h = Math.max(8, Math.min(256, Math.round(w * state.height / state.width)));
+    const probe = document.createElement('canvas'); probe.width = w; probe.height = h;
+    const probeContext = probe.getContext('2d', {willReadFrequently: true});
+    const samples = [];
+    for (const share of [.05, .15, .25, .35, .45, .55, .65, .75, .85, .95]) {
+      await seekThenWait(video, state.duration * share);
+      if (token !== state.openToken) return;
+      probeContext.drawImage(video, 0, 0, w, h);
+      samples.push(probeContext.getImageData(0, 0, w, h).data);
+    }
+    content = core.detectContent(samples, w, h);
+  } catch (error) { content = null; }   // no pixels to read: treat the picture as the whole frame
+  if (token !== state.openToken) return;
+  state.content = content && content.borders ? content : null;
+  ui.make.disabled = !canRecord().ok; ui.scrub.disabled = false;
+  updateRegionNote();
+  seekTo(Math.min(.1, state.duration / 2));
+}
+
+function seekThenWait(video, time) {
+  return new Promise(resolve => {
+    const done = () => { video.removeEventListener('seeked', done); clearTimeout(timer); resolve(); };
+    const timer = setTimeout(done, 2000);
+    video.addEventListener('seeked', done);
+    video.currentTime = Math.max(0, Math.min(time, Math.max(0, video.duration - .05)));
+  });
+}
+
+function updateRegionNote() {
+  if (!state.video) return;
+  const plan = currentPlan();
+  let text;
+  if (plan.s.float === 'frame') text = 'The marks can go anywhere, black borders included.';
+  else if (plan.region.restricted) text = 'The marks stay inside the pink dashed outline: on the picture, off the borders and the added edges.';
+  else text = 'The picture fills the frame, so the marks can go anywhere on it.';
+  if (plan.s.float === 'picture' && state.content) text = 'Black borders found in the video. ' + text;
+  ui.regionNote.textContent = text;
+}
+
+function seekTo(time) {
+  const video = state.video;
+  if (!video) return;
+  const draw = () => showPreview();
+  video.addEventListener('seeked', draw, {once: true});
+  video.currentTime = Math.max(0, Math.min(time, Math.max(0, state.duration - .05)));
+}
+
+ui.scrub.addEventListener('input', () => {
+  if (!state.video || state.recording) return;
+  const time = state.duration * Number(ui.scrub.value) / 1000;
+  ui.scrubTime.textContent = core.formatClock(time);
+  seekTo(time);
+});
+ui.shuffle.addEventListener('click', () => { state.seed = Math.floor(Math.random() * 2 ** 31); rebuildSchedule(); showPreview(); });
+
+function updateFitField() {
+  ui.fitField.hidden = !core.needsFit(settings().shape, state.width, state.height);
+}
+function onSettingChange() {
+  ui.opacityValue.textContent = ui.opacity.value + '%';
+  ui.sizeValue.textContent = ui.size.value + '%';
+  if (state.video) { rebuildSchedule(); updateFitField(); updateRegionNote(); showPreview(); }
+  saveSettings();
+}
+for (const id of ['line1', 'line2', 'opacity', 'size']) $(id).addEventListener('input', onSettingChange);
+for (const input of document.querySelectorAll('input[type="radio"]')) input.addEventListener('change', onSettingChange);
+
+/* ---------- can this device record? ---------- */
+function canRecord() {
+  if (typeof MediaRecorder === 'undefined') return {ok: false, why: 'This browser has no video recorder. On an iPhone, use Safari or the Claude app.'};
+  if (!ui.canvas.captureStream) return {ok: false, why: 'This browser cannot record a canvas.'};
+  const type = core.pickRecorderType(t => MediaRecorder.isTypeSupported(t));
+  if (!type) return {ok: false, why: 'This browser supports no video format to record.'};
+  return {ok: true, type};
+}
+
+/* ---------- recording ---------- */
+function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+function makeVideo() {
+  const support = canRecord();
+  if (!support.ok || !state.url || state.recording) return Promise.resolve();
+  clearResult();
+  const plan = currentPlan();
+  const fps = plan.s.fps;
+  rebuildSchedule();
+
+  /* Everything Safari wants from a tap happens right here, before any await: the sound graph is made and
+     resumed, and the video is played once, so that every later play() is allowed. A fresh element each time,
+     because createMediaElementSource may be called only once per element. */
+  const video = document.createElement('video');
+  video.playsInline = true; video.preload = 'auto';
+  video.setAttribute('playsinline', '');
+  video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+  document.body.appendChild(video);
+  const run = {video, cancelled: false, paused: false, finished: false, chunks: [], wake: null, audio: null, recorder: null, tracks: [], abort: null, onVisibility: null, watchdog: 0};
+  state.recording = run;
+  let destination = null, unlock = null;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    run.audio = new AudioContextClass();
+    run.audio.resume();
+    destination = run.audio.createMediaStreamDestination();
+    run.audio.createMediaElementSource(video).connect(destination);   // routed to the recorder only: nothing plays out loud
+    video.src = state.url;
+    unlock = video.play();
+  } catch (error) { /* reported below, where the flow can handle it */ }
+  ui.dockReady.hidden = true; ui.dockBusy.hidden = false; ui.cont.hidden = true; ui.stop.disabled = false;
+  setProgress(0, 'Starting…');
+  ui.shuffle.disabled = true; ui.scrub.disabled = true; ui.choose.disabled = true;
+  return record(run, plan, support, destination, unlock);
+}
+
+async function record(run, plan, support, destination, unlock) {
+  const {video} = run;
+  const fps = plan.s.fps;
+  const checkCancelled = () => { if (run.cancelled) throw Object.assign(new Error('cancelled'), {cancelled: true}); };
+  try {
+    if (!destination) throw new Error('This browser could not set up the sound.');
+    await Promise.resolve(unlock).catch(() => {});
+    if (video.readyState < 2) {
+      await new Promise((resolve, reject) => {
+        video.addEventListener('loadeddata', resolve, {once: true});
+        video.addEventListener('error', () => reject(new Error('The browser could not open the video.')), {once: true});
+      });
+    }
+    checkCancelled();
+    video.pause();
+    video.currentTime = 0;
+    await new Promise(resolve => { video.addEventListener('seeked', resolve, {once: true}); setTimeout(resolve, 800); });
+    checkCancelled();
+    if (run.audio.state === 'suspended') await run.audio.resume();
+
+    drawFrame(video, 0, plan);
+    const canvasStream = ui.canvas.captureStream(fps);
+    const stream = new MediaStream([...canvasStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
+    run.tracks = stream.getTracks();
+    const options = {mimeType: support.type, videoBitsPerSecond: core.videoBitrate(plan.out.width, plan.out.height, fps), audioBitsPerSecond: 128000};
+    const recorder = new MediaRecorder(stream, options);
+    run.recorder = recorder;
+    recorder.addEventListener('dataavailable', event => { if (event.data && event.data.size) run.chunks.push(event.data); });
+    const stopped = new Promise(resolve => recorder.addEventListener('stop', resolve, {once: true}));
+
+    try { run.wake = await navigator.wakeLock?.request('screen'); } catch (error) { /* not allowed here */ }
+    checkCancelled();
+
+    const duration = video.duration;
+    const tick = (now, meta) => {
+      if (run.finished || run.cancelled) return;
+      const t = meta && typeof meta.mediaTime === 'number' ? meta.mediaTime : video.currentTime;
+      if (!run.paused) {
+        drawFrame(video, t, plan);
+        setProgress(Math.min(1, t / duration), core.formatClock(t) + ' of ' + core.formatClock(duration));
+      }
+      next();
+    };
+    const next = () => { video.requestVideoFrameCallback ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick); };
+
+    const ended = new Promise(resolve => video.addEventListener('ended', resolve, {once: true}));
+    const aborted = new Promise(resolve => { run.abort = resolve; });
+    recorder.start(1000);
+    await video.play();
+    next();
+
+    document.addEventListener('visibilitychange', run.onVisibility = () => {
+      if (document.hidden && !run.finished && !run.cancelled && !run.paused) pauseRun(run, 'Paused: the screen left this page. Come back and press Continue.');
+    });
+    // If the picture stops moving for ten seconds while it should be playing, give up with a message instead of hanging.
+    let lastTime = -1, stuckSince = Date.now();
+    run.watchdog = setInterval(() => {
+      if (run.paused || video.ended) { stuckSince = Date.now(); return; }
+      if (video.currentTime !== lastTime) { lastTime = video.currentTime; stuckSince = Date.now(); return; }
+      if (Date.now() - stuckSince > 10000) { run.failure = 'The video stopped playing.'; run.abort(); }
+    }, 2000);
+
+    await Promise.race([ended, aborted]);
+    if (run.failure) throw new Error(run.failure);
+    if (!run.cancelled) {
+      drawFrame(video, duration, plan);
+      await sleep(250);          // let the last frame and the audio tail reach the recorder
+    }
+    run.finished = true;
+    if (recorder.state !== 'inactive') recorder.stop();
+    await stopped;
+
+    checkCancelled();
+    const blob = new Blob(run.chunks, {type: support.type.split(';')[0]});
+    if (!blob.size) throw new Error('The recorder produced an empty file.');
+    state.blob = blob; state.blobType = support.type;
+    state.blobUrl = URL.createObjectURL(blob);
+    showResult(blob, plan);
+  } catch (error) {
+    if (!error || !error.cancelled) {
+      ui.info.textContent = 'Could not make the video: ' + (error && error.message || error);
+      ui.info.classList.add('warn');
+    }
+  } finally {
+    cleanup(run);
+  }
+}
+
+function pauseRun(run, message) {
+  run.paused = true;
+  run.video.pause();
+  if (run.recorder && run.recorder.state === 'recording') run.recorder.pause();
+  ui.progressText.textContent = message;
+  ui.cont.hidden = false;
+}
+ui.cont.addEventListener('click', async () => {
+  const run = state.recording;
+  if (!run || !run.paused) return;
+  try {
+    if (run.audio && run.audio.state === 'suspended') await run.audio.resume();
+    if (run.recorder && run.recorder.state === 'paused') run.recorder.resume();
+    await run.video.play();
+    run.paused = false; ui.cont.hidden = true;
+  } catch (error) { ui.progressText.textContent = 'Could not continue: ' + error.message; }
+});
+ui.stop.addEventListener('click', () => {
+  const run = state.recording;
+  if (!run) return;
+  run.cancelled = true; ui.stop.disabled = true;
+  if (run.abort) run.abort();
+  if (run.recorder && run.recorder.state !== 'inactive') run.recorder.stop();
+});
+
+function cleanup(run) {
+  run.finished = true;
+  clearInterval(run.watchdog);
+  if (run.onVisibility) document.removeEventListener('visibilitychange', run.onVisibility);
+  try { run.wake && run.wake.release(); } catch (error) { /* gone already */ }
+  run.tracks.forEach(track => track.stop());
+  try { run.audio && run.audio.close(); } catch (error) { /* closed */ }
+  run.video.pause(); run.video.removeAttribute('src'); run.video.load(); run.video.remove();
+  state.recording = null;
+  ui.dockBusy.hidden = true; ui.dockReady.hidden = false;
+  ui.shuffle.disabled = !state.video; ui.scrub.disabled = !state.video; ui.choose.disabled = false;
+  if (state.video) { seekTo(Number(ui.scrub.value) / 1000 * state.duration); }
+}
+
+function setProgress(fraction, text) {
+  const percent = Math.round(fraction * 100);
+  ui.barFill.style.width = percent + '%';
+  ui.bar.setAttribute('aria-valuenow', String(percent));
+  ui.progressText.textContent = text;
+}
+
+/* ---------- the result ---------- */
+function showResult(blob, plan) {
+  ui.resultVideo.src = state.blobUrl;
+  ui.resultInfo.textContent = plan.out.width + ' × ' + plan.out.height + ', ' + (blob.size / 1e6).toFixed(1) + ' MB, ' + core.extensionFor(state.blobType).toUpperCase();
+  ui.result.hidden = false;
+  ui.saveNote.textContent = '';
+  ui.result.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+/* Saving, in the order that works best where the page is open:
+   1. the Claude app's own save, when this page runs inside Claude (the "downloads" capability);
+   2. the phone's share sheet (iOS 15 and later): Save Video puts it straight into Photos;
+   3. a plain download link, which saves to Files on a phone and to Downloads on a computer. */
+function shareFile() {
+  if (!state.blob) return null;
+  try { return new File([state.blob], core.markedName(state.file && state.file.name, state.blobType), {type: state.blob.type}); }
+  catch (error) { return null; }
+}
+
+ui.save.addEventListener('click', async () => {
+  if (!state.blob) return;
+  const file = shareFile();
+  const name = core.markedName(state.file && state.file.name, state.blobType);
+  // Start the share sheet at once: Safari only allows it right inside the tap.
+  if (!(window.claude && window.claude.use) && file && navigator.canShare && navigator.canShare({files: [file]})) {
+    try {
+      await navigator.share({files: [file]});
+      ui.saveNote.textContent = 'Shared. If you chose Save Video, it is in Photos.';
+    } catch (error) {
+      ui.saveNote.textContent = error && error.name === 'AbortError' ? 'Not saved. Press Save video to try again.' : 'The share sheet did not open: ' + (error && error.message || error);
+    }
+    return;
+  }
+  const downloads = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+  if (downloads) {
+    try {
+      await downloads.save({filename: name, data: state.blob});
+      ui.saveNote.textContent = 'Saved as ' + name + '.';
+    } catch (error) {
+      ui.saveNote.textContent = error && error.code === 'declined' ? 'Not saved. Press Save video to try again.' : 'Could not save: ' + (error && error.message || error);
+    }
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = state.blobUrl; link.download = name;
+  document.body.appendChild(link); link.click(); link.remove();
+  ui.saveNote.textContent = 'Downloading ' + name + '. On a phone it goes to the Files app.';
+});
+
+ui.make.addEventListener('click', makeVideo);
+
+/* ---------- start ---------- */
+loadSettings();
+ui.opacityValue.textContent = ui.opacity.value + '%';
+ui.sizeValue.textContent = ui.size.value + '%';
+(function init() {
+  const support = canRecord();
+  if (!support.ok) { ui.support.textContent = support.why; ui.support.hidden = false; }
+  if (document.fonts && document.fonts.load) document.fonts.load('400 36px "Source Sans 3"').then(() => { widthCache.clear(); showPreview(); }).catch(() => {});
+})();
+window.__wm = {state, core, makeVideo, settings, canRecord, currentPlan, shareFile};   // for the test page
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // Lets the tool open again with no signal once it has been loaded once. Not allowed inside the Claude page frame: ignore that.
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
